@@ -1162,6 +1162,9 @@ class SharedUpdate(PCNodeVisitor):
          for var, nodes in target.writes.items():
             self.var_writes[var][tname].extend(nodes)
                
+      # Functions that have a thread routine nested in them
+      enclosing = {self.model.function_scopes[name].parent for name in target_names}
+
       for fname, fnode in self.model.functions.items():
          if fname in target_names or fname.endswith(".__init__"):
             continue
@@ -1175,9 +1178,14 @@ class SharedUpdate(PCNodeVisitor):
                              var_types=self.model.var_types)
          parser.visit(fnode)
 
+         # Locals are private, unless a nested thread routine can see them
+         private = set() if scope in enclosing else scope.locals
+
          for var, nodes in parser.writes.items():
+            if var not in private:
                self.var_writes[var][f"{fname}"].extend(nodes)
          for var, nodes in parser.reads.items():
+            if var not in private:
                self.var_reads[var][f"{fname}"].extend(nodes)
                
       # We need to consider main thread scope
