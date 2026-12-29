@@ -706,7 +706,9 @@ class ThreadExpansion:
       while worklist:
          current = worklist.pop()
 
-         for callee in self.model.call_graph.get(current, []):
+         # Sort the callees: set order changes between runs, and the first
+         # caller to reach a function becomes its parent_target
+         for callee in sorted(self.model.call_graph.get(current, set())):
             # Only consider known functions
             if callee in self.model.functions and callee not in visited:
                visited.add(callee)
