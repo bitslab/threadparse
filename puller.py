@@ -14,20 +14,22 @@ HEADERS = {
 
 DEFAULT_QUERY = "language:python threading in:code"
 
-def parse_args() -> tuple[str, str]:
-   args = sys.argv[1:]
+def parse_args() -> tuple[str, str, bool]:
+   args = [a for a in sys.argv[1:] if a != "--code"]
+   code = "--code" in sys.argv
 
    if not args:
-      print("Usage: puller.py [-q | --query <search>] <dest>")
+      print("Usage: puller.py [--code] [-q | --query <search>] <dest>")
       print("   -q | --query <search>     Designate a specific search query to the API request")
       print("                             (Defaults to \"language:python threading in:code\")")
+      print("   --code                    Search file contents instead of repositories (needs GITHUB_TOKEN)")
       print("   <dest>                    Designate the file to place URL results into")
       sys.exit(1)
 
    query = DEFAULT_QUERY
    if args[0] in ("-q", "--query"):
       if len(args) < 3:
-         print("Usage: puller.py [-q | --query <search>] <dest>")
+         print("Usage: puller.py [--code] [-q | --query <search>] <dest>")
          print("   -q | --query <search>     Designate a specific search query to the API request")
          print("   <dest>                    Designate the file to place URL results into")
          sys.exit(1)
@@ -36,19 +38,20 @@ def parse_args() -> tuple[str, str]:
    else:
       dest = args[0]
 
-   return query, dest
+   return query, dest, code
 
 
-def search_repos(query: str, page: int) -> list[dict]:
-   """Fetch one page (100 repos) from the GitHub search API."""
-   url = "https://api.github.com/search/repositories"
+def search_repos(query: str, page: int, code: bool) -> list[dict]:
+   """Fetch one page (100 repos, or 100 files with --code) from the GitHub search API."""
+   url = "https://api.github.com/search/" + ("code" if code else "repositories")
    params = {
       "q": query,
-      "sort": "stars",
-      "order": "desc",
       "per_page": 100,
       "page": page,
    }
+   # Code search cannot sort by stars
+   if not code:
+      params |= {"sort": "stars", "order": "desc"}
    resp = requests.get(url, headers=HEADERS, params=params)
 
    # Surface rate-limit errors clearly
@@ -59,11 +62,12 @@ def search_repos(query: str, page: int) -> list[dict]:
          "Set GITHUB_TOKEN to raise limits."
       )
    resp.raise_for_status()
-   return resp.json()["items"]
+   items = resp.json()["items"]
+   return [item["repository"] for item in items] if code else items
 
 
 def main():
-   query, dest = parse_args()
+   query, dest, code = parse_args()
 
    all_urls: list[str] = []
    total_pages = 10
@@ -74,7 +78,7 @@ def main():
    for page in range(1, total_pages + 1):
       print(f"Fetching page {page}/{total_pages}...")
       try:
-         items = search_repos(query, page)
+         items = search_repos(query, page, code)
       except RuntimeError as e:
          print(f"Stopping early: {e}")
          break
@@ -84,8 +88,11 @@ def main():
          break
 
       for repo in items:
-         all_urls.append(repo["clone_url"])
-      print(f"  → {len(items)} repos fetched (total so far: {len(all_urls)})")
+         # Code search returns a repo once per matching file
+         url = repo["html_url"] + ".git"
+         if url not in all_urls:
+            all_urls.append(url)
+      print(f"  → {len(items)} results fetched (repos so far: {len(all_urls)})")
 
       # Respect GitHub's secondary rate limit: max 10 req/min for search
       if page < total_pages:
