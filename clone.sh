@@ -12,6 +12,9 @@ TARGET_DIR="${2:-clones}"
 # Create target directory if it doesn't exist
 mkdir -p "$TARGET_DIR"
 
+# Write the output to a log file, as well as to the screen
+exec > >(tee -a "${TARGET_DIR%/}.log") 2>&1
+
 # Read file line by line
 while IFS= read -r repo_url || [ -n "$repo_url" ]; do
   # Skip empty lines or comments
