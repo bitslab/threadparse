@@ -55,6 +55,7 @@ class ImportDetection(ast.NodeVisitor):
             
 COLLECTION_CONSTRUCTORS = {"list", "dict", "set", "defaultdict", "OrderedDict", "Counter"}
 QUEUE_TYPES = {"Queue", "SimpleQueue", "LifoQueue", "PriorityQueue"}
+LOCK_TYPES = {"Lock", "RLock", "Condition", "Semaphore", "BoundedSemaphore"}
 class SymbolPass(PCNodeVisitor):
    '''
    This pass of the AST is meant to gather the names and locations
@@ -341,14 +342,14 @@ class TypeInferencePass(PCNodeVisitor):
             # Normalize defaultdict/OrderedDict()
             return {"defaultdict": "dict", "OrderedDict": "dict",
                   "Counter": "dict"}.get(name, name)
-         if name in QUEUE_TYPES:
+         if name in QUEUE_TYPES | LOCK_TYPES:
             return name
       elif isinstance(node.func, ast.Attribute):
          # Normalize collections.defaultdict(...)
          if node.func.attr in COLLECTION_CONSTRUCTORS:
             return {"defaultdict": "dict", "OrderedDict": "dict",
                   "Counter": "dict"}.get(node.func.attr, node.func.attr)
-         if node.func.attr in QUEUE_TYPES:
+         if node.func.attr in QUEUE_TYPES | LOCK_TYPES:
             return node.func.attr
       return None
 
@@ -1229,11 +1230,15 @@ class CriticalPass:
          ctx = item.context_expr
          
          if isinstance(ctx, ast.Name):
+            if self.model.var_types.get(ctx.id) in LOCK_TYPES:
+               return True
             for lock in locks:
                if lock in ctx.id.lower():
                   return True
                   
          elif isinstance(ctx, ast.Attribute):
+            if self.model.var_types.get(ctx.attr) in LOCK_TYPES:
+               return True
             for lock in locks:
                if lock in ctx.attr.lower():
                   return True
