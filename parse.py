@@ -107,10 +107,17 @@ def parse_files(paths: list[str], mode: str | None = None, json_out: str | None 
 
    for path in paths:
       tree   = util.build_ast_from_filepath(path, mode=mode)
-      result = Analyzer(tree, 
-                        name=path, 
-                        mode=mode,
-                        ).run()
+      # One bad file (e.g. nested too deeply) shouldn't lose the whole run
+      try:
+         result = Analyzer(tree,
+                           name=path,
+                           mode=mode,
+                           ).run()
+      except Exception as e:
+         if mode != "silent":
+            print(f"\nThere was an error analyzing <{path}>: {type(e).__name__}: {e}")
+         continue
+
       if result is None:
          continue
 
