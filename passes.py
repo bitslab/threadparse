@@ -1348,7 +1348,10 @@ class CriticalPass:
    
    # Extra step to check one level up for indirect targets, 
    # since they may be protected by locks at the call site level
-   def _is_node_protected(self, node: ast.AST, target: ThreadTarget) -> bool:
+   def _is_node_protected(self, var: str, node: ast.AST, target: ThreadTarget) -> bool:
+      # Queues do their own locking
+      if self.model.var_types.get(var) in QUEUE_TYPES:
+         return True
       return self._is_protected(node) or self._call_sites_are_protected(target)
    
    def _is_external(self, name, scope: Scope) -> bool:
@@ -1526,7 +1529,7 @@ class CriticalPass:
 
             unprotected, protected = [], []
             for node in nodes:
-                  if not self._is_node_protected(node, target):
+                  if not self._is_node_protected(var, node, target):
                      unprotected.append(self._node_loc(node))
                   else:
                      protected.append(self._node_loc(node))
@@ -1656,7 +1659,7 @@ class CriticalPass:
          writers = shared_info["writes"]
 
          for node in readers.get(f"{tname}", []):
-            if not self._is_node_protected(node, target):
+            if not self._is_node_protected(var, node, target):
                var_type = self.model.var_types.get(var)
                match var_type:
                   case "list": kind = "SHARED LIST"
@@ -1681,7 +1684,7 @@ class CriticalPass:
 
          if tname in writers:
             for node in writers.get(tname, []):
-               if not self._is_node_protected(node, target):
+               if not self._is_node_protected(var, node, target):
                   var_type = self.model.var_types.get(var)
                   match var_type:
                      case "list": kind = "SHARED LIST"
