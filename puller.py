@@ -69,22 +69,27 @@ def search_repos(query: str, page: int, code: bool) -> list[dict]:
 def main():
    query, dest, code = parse_args()
 
+   log_file = open(f"{dest}.log", "w")
+   def log(message):
+      print(message)
+      print(message, file=log_file)
+
    all_urls: list[str] = []
    total_pages = 10
 
-   print(f'Query : "{query}"')
-   print(f"Output: {dest}\n")
+   log(f'Query : "{query}"')
+   log(f"Output: {dest}\n")
 
    for page in range(1, total_pages + 1):
-      print(f"Fetching page {page}/{total_pages}...")
+      log(f"Fetching page {page}/{total_pages}...")
       try:
          items = search_repos(query, page, code)
       except RuntimeError as e:
-         print(f"Stopping early: {e}")
+         log(f"Stopping early: {e}")
          break
 
       if not items:
-         print("No more results.")
+         log("No more results.")
          break
 
       for repo in items:
@@ -92,7 +97,7 @@ def main():
          url = repo["html_url"] + ".git"
          if url not in all_urls:
             all_urls.append(url)
-      print(f"  → {len(items)} results fetched (repos so far: {len(all_urls)})")
+      log(f"  → {len(items)} results fetched (repos so far: {len(all_urls)})")
 
       # Respect GitHub's secondary rate limit: max 10 req/min for search
       if page < total_pages:
@@ -101,7 +106,7 @@ def main():
    with open(dest, "w") as f:
       f.write("\n".join(all_urls) + "\n")
 
-   print(f"\nDone! {len(all_urls)} repo URLs written to '{dest}'")
+   log(f"\nDone! {len(all_urls)} repo URLs written to '{dest}'")
 
 
 if __name__ == "__main__":
