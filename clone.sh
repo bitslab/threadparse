@@ -20,7 +20,7 @@ while IFS= read -r repo_url || [ -n "$repo_url" ]; do
   fi
 
   echo "Cloning $repo_url ..."
-  git clone "$repo_url" "$TARGET_DIR/$(basename -s .git "$repo_url")"
+  git clone --depth 1 "$repo_url" "$TARGET_DIR/$(basename -s .git "$repo_url")"
 
 done < "$INPUT_FILE"
 
